@@ -2626,7 +2626,7 @@
                           <div className="text-emerald-400 font-bold text-sm">{maskAmount(a.balance)}</div>
                         )}
                       </div>
-                     <div className="flex gap-1">
+                   <div className="flex gap-1">
                         <button 
                           onClick={() => { 
                             setEditAcc(a); 
@@ -2642,8 +2642,9 @@
                               dueDay2: a.dueDay2 || "",
                               loanFrequency: a.loanFrequency || "mensual"
                             }); 
-                            // Instrucción para deslizar la pantalla al tope suavemente
-                            document.querySelector('main').scrollTo({ top: 0, behavior: 'smooth' });
+                            
+                            // Instrucción corregida para deslizar la ventana completa
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           className="p-2.5 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl text-blue-400 text-sm transition-all"
                         >
