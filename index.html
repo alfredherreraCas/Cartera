@@ -1176,41 +1176,18 @@
 
       // Aplicar un gasto recurrente como transacción real actual
       function applyRecurrentExpense(rec) {
-        const acc = state.accounts.find(a => a.id === rec.accountId);
-        if (!acc) return showToast("La cuenta asociada ya no existe", "error");
-        if (!acc.isCreditCard && !acc.isLoan && acc.balance < rec.amount) {
-          return showToast("Saldo insuficiente en cuenta origen", "error");
-        }
-
-        const newTx = {
-          id: Date.now().toString(),
-          type: "expense",
-          amount: rec.amount,
-          accountId: rec.accountId,
+        // Pre-llenar el formulario de egreso con los datos de la plantilla
+        setForm({
+          amount: rec.amount.toString(),
+          accountId: rec.accountId, // Sugiere la cuenta por defecto, pero puedes cambiarla
           categoryId: rec.categoryId,
-          note: `Recurrente: ${rec.name}`,
-          date: TODAY(),
-          accountName: acc.name,
-          categoryName: state.categories.find(c => c.id === rec.categoryId)?.name || "Sin categoría",
-        };
-
-        const newAccounts = state.accounts.map(a => {
-          if (a.id === rec.accountId) {
-            if (a.isCreditCard || a.isLoan) {
-              const newDebt = (parseFloat(a.cardDebt) || 0) + rec.amount;
-              const newAvailable = (parseFloat(a.availableLimit) || 0) - rec.amount;
-              return { ...a, cardDebt: newDebt, availableLimit: newAvailable, balance: -newDebt };
-            } else {
-              return { ...a, balance: a.balance - rec.amount };
-            }
-          }
-          return a;
+          note: `Pago: ${rec.name}`,
+          date: TODAY()
         });
-
-        const updatedState = { ...state, transactions: [...state.transactions, newTx], accounts: newAccounts };
-        setState(updatedState);
-        showToast(`✓ Aplicado: ${rec.name}`);
-        if (syncStatus === "connected") autoSyncToDrive(updatedState);
+        
+        // Cambiar la vista a la pantalla de Registro de Egreso
+        setFormType("expense");
+        setScreen("expense"); 
       }
 
       // Registrar transferencia y MARCAR TARJETA/PRÉSTAMO COMO PAGADA
