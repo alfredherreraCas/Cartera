@@ -2643,8 +2643,12 @@
                               loanFrequency: a.loanFrequency || "mensual"
                             }); 
                             
-                            // Instrucción corregida para deslizar la ventana completa
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            // El "truco": retrasar el scroll para que React no lo interrumpa
+                            setTimeout(() => {
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                              const mainCont = document.querySelector('main');
+                              if (mainCont) mainCont.scrollTo({ top: 0, behavior: 'smooth' });
+                            }, 100);
                           }}
                           className="p-2.5 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl text-blue-400 text-sm transition-all"
                         >
