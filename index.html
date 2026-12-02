@@ -260,8 +260,235 @@
 
         return { initialBalance, periodIncome, periodExpense, currentBalance };
       }, [historyAccId, state.transactions, state.accounts]);
+// Generar reporte imprimible / PDF de todas las cuentas al día
+      function printBalancesReport() {
+        const fmtMXN = (n) => new Intl.NumberFormat("es-MX", {
+          style: "currency",
+          currency: "MXN"
+        }).format(Number(n) || 0);
 
-      // --- FORMULARIOS PRESUPUESTO Y RECURRENTES ---	
+        const nowStr = new Date().toLocaleString("es-MX", {
+          dateStyle: "long",
+          timeStyle: "short"
+        });
+
+        const debitAccounts = state.accounts.filter(a => !a.isCreditCard && !a.isLoan);
+        const creditCards = state.accounts.filter(a => a.isCreditCard);
+        const loans = state.accounts.filter(a => a.isLoan);
+
+        // Calcular flujo del periodo por cuenta
+        const getAccStats = (acc) => {
+          let inc = 0;
+          let exp = 0;
+          state.transactions.forEach(t => {
+            const amt = parseFloat(t.amount) || 0;
+            if (t.type === "income" && t.accountId === acc.id) inc += amt;
+            if (t.type === "expense" && t.accountId === acc.id) exp += amt;
+            if (t.type === "transfer") {
+              if (t.toId === acc.id) inc += amt;
+              if (t.fromId === acc.id) exp += amt;
+            }
+          });
+          const current = (acc.isCreditCard || acc.isLoan)
+            ? -(parseFloat(acc.cardDebt) || 0)
+            : (parseFloat(acc.balance) || 0);
+          const initial = current - inc + exp;
+          return { initial, inc, exp, current };
+        };
+
+        const totalDebit = debitAccounts.reduce((s, a) => s + (parseFloat(a.balance) || 0), 0);
+        const totalCardDebt = creditCards.reduce((s, a) => s + (parseFloat(a.cardDebt) || 0), 0);
+        const totalCardAvail = creditCards.reduce((s, a) => s + (parseFloat(a.availableLimit) || 0), 0);
+        const totalCardLimit = creditCards.reduce((s, a) => s + (parseFloat(a.totalLimit) || 0), 0);
+        const totalLoanDebt = loans.reduce((s, a) => s + (parseFloat(a.cardDebt) || 0), 0);
+
+        const debitRows = debitAccounts.map(a => {
+          const st = getAccStats(a);
+          return `
+            <tr>
+              <td><strong>${a.name}</strong></td>
+              <td class="num">${fmtMXN(st.initial)}</td>
+              <td class="num pos">+${fmtMXN(st.inc)}</td>
+              <td class="num neg">-${fmtMXN(st.exp)}</td>
+              <td class="num bold ${st.current < 0 ? "neg" : ""}">${fmtMXN(st.current)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const cardRows = creditCards.map(a => {
+          const limit = parseFloat(a.totalLimit) || 0;
+          const debt = parseFloat(a.cardDebt) || 0;
+          const avail = parseFloat(a.availableLimit) || 0;
+          return `
+            <tr>
+              <td><strong>${a.name}</strong></td>
+              <td class="num">${fmtMXN(limit)}</td>
+              <td class="num neg">${fmtMXN(debt)}</td>
+              <td class="num pos bold">${fmtMXN(avail)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const loanRows = loans.map(a => {
+          const debt = parseFloat(a.cardDebt) || 0;
+          return `
+            <tr>
+              <td><strong>${a.name}</strong></td>
+              <td class="num neg bold">${fmtMXN(debt)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        const html = `
+          <!DOCTYPE html>
+          <html lang="es">
+          <head>
+            <meta charset="UTF-8" />
+            <title>Reporte de Saldos - ${TODAY()}</title>
+            <style>
+              * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+              body { margin: 0; padding: 24px; color: #1e293b; background: #ffffff; font-size: 12px; }
+              .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
+              .btn { padding: 8px 14px; border-radius: 8px; border: none; font-weight: 700; cursor: pointer; font-size: 13px; }
+              .btn-print { background: #4f46e5; color: #fff; }
+              .btn-close { background: #e2e8f0; color: #334155; }
+              header { border-bottom: 2px solid #1e293b; padding-bottom: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
+              h1 { margin: 0; font-size: 20px; letter-spacing: 0.5px; }
+              .date { color: #64748b; font-size: 11px; }
+              .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+              .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; background: #f8fafc; }
+              .card-label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; margin-bottom: 4px; }
+              .card-val { font-size: 15px; font-weight: 800; }
+              h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; color: #334155; margin: 18px 0 8px; border-left: 4px solid #4f46e5; padding-left: 8px; }
+              table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+              th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+              th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; color: #475569; }
+              tfoot td { background: #f8fafc; font-weight: 800; border-top: 2px solid #94a3b8; }
+              .num { text-align: right; font-variant-numeric: tabular-nums; }
+              .bold { font-weight: 800; }
+              .pos { color: #059669; }
+              .neg { color: #dc2626; }
+              @media print {
+                body { padding: 0; }
+                .toolbar { display: none; }
+                @page { margin: 12mm; }
+              }
+            </style>
+          </head>
+          <body>
+            <div class="toolbar">
+              <button class="btn btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+              <button class="btn btn-close" onclick="window.close()">✖️ Cerrar</button>
+            </div>
+
+            <header>
+              <div>
+                <h1>REPORTE DE SALDOS AL DÍA</h1>
+                <div class="date">Generado el ${nowStr}</div>
+              </div>
+              <div class="date">Total de cuentas: ${state.accounts.length}</div>
+            </header>
+
+            <div class="summary">
+              <div class="card">
+                <div class="card-label">Patrimonio Disponible</div>
+                <div class="card-val pos">${fmtMXN(totalDebit)}</div>
+              </div>
+              <div class="card">
+                <div class="card-label">Disponible en Tarjetas</div>
+                <div class="card-val">${fmtMXN(totalCardAvail)}</div>
+              </div>
+              <div class="card">
+                <div class="card-label">Deuda Tarjetas</div>
+                <div class="card-val neg">${fmtMXN(totalCardDebt)}</div>
+              </div>
+              <div class="card">
+                <div class="card-label">Deuda Préstamos</div>
+                <div class="card-val neg">${fmtMXN(totalLoanDebt)}</div>
+              </div>
+            </div>
+
+            ${debitAccounts.length > 0 ? `
+              <h2>Efectivo y Cuentas de Débito</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Cuenta</th>
+                    <th class="num">Saldo Inicial</th>
+                    <th class="num">Entradas</th>
+                    <th class="num">Salidas</th>
+                    <th class="num">Saldo al Día</th>
+                  </tr>
+                </thead>
+                <tbody>${debitRows}</tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="4">Total Efectivo y Débito</td>
+                    <td class="num pos">${fmtMXN(totalDebit)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            ` : ""}
+
+            ${creditCards.length > 0 ? `
+              <h2>Tarjetas de Crédito</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tarjeta</th>
+                    <th class="num">Límite Total</th>
+                    <th class="num">Deuda Actual</th>
+                    <th class="num">Disponible</th>
+                  </tr>
+                </thead>
+                <tbody>${cardRows}</tbody>
+                <tfoot>
+                  <tr>
+                    <td>Totales Tarjetas</td>
+                    <td class="num">${fmtMXN(totalCardLimit)}</td>
+                    <td class="num neg">${fmtMXN(totalCardDebt)}</td>
+                    <td class="num pos">${fmtMXN(totalCardAvail)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            ` : ""}
+
+            ${loans.length > 0 ? `
+              <h2>Préstamos</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Préstamo</th>
+                    <th class="num">Deuda Remanente</th>
+                  </tr>
+                </thead>
+                <tbody>${loanRows}</tbody>
+                <tfoot>
+                  <tr>
+                    <td>Total Deuda Préstamos</td>
+                    <td class="num neg">${fmtMXN(totalLoanDebt)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            ` : ""}
+          </body>
+          </html>
+        `;
+
+        const win = window.open("", "_blank");
+        if (!win) {
+          showToast("Permite las ventanas emergentes para ver el reporte", "error");
+          return;
+        }
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        setTimeout(() => {
+          win.focus();
+          win.print();
+        }, 300);
+      }
+   
       // --- FORMULARIOS PRESUPUESTO Y RECURRENTES ---
       const [budgetInput, setBudgetInput] = useState({ categoryId: "", limit: "" });
       const [recurrentForm, setRecurrentForm] = useState({ name: "", categoryId: "", amount: "", accountId: "" });
@@ -3815,6 +4042,13 @@
                       <option key={a.id} value={a.id}>{a.name}</option>
                     ))}
                   </select>
+					{/* Botón para imprimir reporte general de saldos */}
+                <button
+                  onClick={printBalancesReport}
+                  className="w-full py-3.5 px-4 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all active:scale-95"
+                >
+                  <span>🖨️</span> Reporte de Saldos al Día (Imprimir / PDF)
+                </button>
                 </div>
 
                 {/* TARJETAS MORADAS (Estilo del boceto) */}
