@@ -368,10 +368,12 @@
               .bold { font-weight: 800; }
               .pos { color: #059669; }
               .neg { color: #dc2626; }
+              @page {
+                margin: 14mm;
+              }
               @media print {
-                body { padding: 0; }
+                body { padding: 8mm 10mm; }
                 .toolbar { display: none; }
-                @page { margin: 12mm; }
               }
             </style>
           </head>
